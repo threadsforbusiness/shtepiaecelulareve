@@ -76,7 +76,7 @@ export interface StoreLocation {
   created_at: string;
 }
 
-export const CATEGORIES = ['Celular', 'Smartwatch', 'Tablet', 'Laptop', 'Aksesorë', 'Bicikleta', 'Skutera', 'Motor Elektrik'] as const;
+export const CATEGORIES = ['Celular', 'Smartwatch', 'Tablet', 'Laptop', 'Aksesorë'] as const;
 export type CategoryName = (typeof CATEGORIES)[number];
 
 export const BRANDS = ['Apple', 'Samsung', 'Xiaomi', 'Google', 'Huawei', 'OnePlus', 'Sony', 'Anker', 'JBL'] as const;
