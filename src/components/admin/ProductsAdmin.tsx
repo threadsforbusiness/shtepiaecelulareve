@@ -203,6 +203,7 @@ function ProductForm({ product, onClose, onSaved }: { product: StoreProduct | nu
     ...(categories.length > 0 ? categories.map((category) => category.name) : CATEGORIES),
     form.category,
   ].filter(Boolean)));
+  const mobilityCategoryName = categories.find((category) => category.href === '/category/Elektrik')?.name ?? 'Bicikleta / Skutera / Motorr Elektrik';
 
   const update = (field: string, value: unknown) => setForm((f) => ({ ...f, [field]: value }));
 
@@ -273,6 +274,7 @@ function ProductForm({ product, onClose, onSaved }: { product: StoreProduct | nu
             <Field label="Brand">
               <select className="w-full px-3 py-2 border border-brand-border rounded-lg text-sm" value={form.brand} onChange={(e) => update('brand', e.target.value)}>
                 {BRANDS.map((b) => <option key={b} value={b}>{b}</option>)}
+                <option value={mobilityCategoryName}>{mobilityCategoryName}</option>
               </select>
             </Field>
             <Field label="Kategoria">
