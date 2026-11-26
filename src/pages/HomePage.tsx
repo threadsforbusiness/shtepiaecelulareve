@@ -6,7 +6,7 @@ import ProductCard from '@/components/ProductCard';
 import TrustStrip from '@/components/TrustStrip';
 import PaymentStrip from '@/components/PaymentStrip';
 
-const FILTER_TABS = ['Të Gjithë', 'iPhone', 'Samsung', 'Xiaomi', 'Google', 'Smartwatch', 'Laptop', 'Tablet', 'Aksesorë'];
+const BRAND_FILTER_TABS = ['iPhone', 'Samsung', 'Xiaomi', 'Google'];
 const HOMEPAGE_MAX = 20;
 
 export default function HomePage() {
@@ -16,7 +16,11 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState('Të Gjithë');
 
   const featuredCategory = categories.find((c) => c.featured) || categories[0];
-  const otherCategories = categories.filter((c) => c.id !== featuredCategory?.id).slice(0, 4);
+  const otherCategories = categories.filter((c) => c.id !== featuredCategory?.id);
+  const filterTabs = useMemo(
+    () => ['Të Gjithë', ...BRAND_FILTER_TABS, ...categories.map((category) => category.name)],
+    [categories],
+  );
 
   const filteredProducts = useMemo(() => {
     if (activeTab === 'Të Gjithë') return products;
@@ -39,10 +43,10 @@ export default function HomePage() {
       {/* Category quick-links */}
       {featuredCategory && (
         <section className="category-showcase max-w-7xl mx-auto px-4 sm:px-6 py-12">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr] lg:grid-rows-2 gap-4 lg:gap-5 lg:p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5 lg:p-4">
             <Link
               to={featuredCategory.href}
-              className="phone-featured-card group relative isolate h-64 sm:h-80 lg:h-[420px] rounded-card overflow-hidden border border-brand-red shadow-sm transition-transform duration-300 ease-out hover:scale-[1.02] sm:col-span-2 lg:col-span-1 lg:col-start-1 lg:row-start-1 lg:row-span-2 flex flex-col"
+              className="phone-featured-card group relative isolate min-h-64 sm:min-h-80 lg:min-h-[420px] rounded-card overflow-hidden border border-brand-red shadow-sm transition-transform duration-300 ease-out hover:scale-[1.02] sm:col-span-2 lg:col-span-2 lg:row-span-2 flex flex-col"
               style={featuredCategory.image ? { backgroundImage: `url(${featuredCategory.image})` } : undefined}
             >
               <div className="p-6 sm:p-8 z-10">
@@ -54,18 +58,11 @@ export default function HomePage() {
               </div>
             </Link>
 
-            {otherCategories.map((cat, idx) => {
-              const positions = [
-                'lg:col-start-2 lg:row-start-1',
-                'lg:col-start-3 lg:row-start-1',
-                'lg:col-start-2 lg:row-start-2',
-                'lg:col-start-3 lg:row-start-2',
-              ];
-              return (
+            {otherCategories.map((cat) => (
                 <Link
                   key={cat.id}
                   to={cat.href}
-                  className={`group relative h-40 sm:h-44 lg:h-auto rounded-card overflow-hidden bg-brand-bg border border-brand-red ${positions[idx] || ''}`}
+                  className="group relative min-h-40 sm:min-h-44 lg:min-h-52 rounded-card overflow-hidden bg-brand-bg border border-brand-red"
                 >
                   <img src={cat.image} alt={cat.name} className="absolute inset-0 w-full h-full object-cover lg:object-contain group-hover:scale-105 transition-transform duration-300" />
                   <div className="category-card-overlay absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
@@ -73,8 +70,7 @@ export default function HomePage() {
                     <h3 className="text-lg font-semibold">{cat.name}</h3>
                   </div>
                 </Link>
-              );
-            })}
+            ))}
           </div>
         </section>
       )}
@@ -84,7 +80,7 @@ export default function HomePage() {
         <h2 className="text-xl sm:text-2xl font-medium text-brand-ink mb-6">Kerko sipas kategorive</h2>
 
         <div className="flex flex-nowrap gap-2 overflow-x-auto no-scrollbar scroll-smooth pb-2 mb-8 max-w-full">
-          {FILTER_TABS.map((tab) => (
+          {filterTabs.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}

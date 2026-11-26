@@ -3,6 +3,7 @@ import { Plus, Pencil, Trash2, X, ChevronDown, ChevronUp, ChevronLeft, ChevronRi
 import { supabase } from '@/lib/supabase';
 import { BRANDS, CATEGORIES, STORAGE_PRESETS, type StoreProduct, type ColorVariant, type StorageVariant, type ConditionVariant } from '@/lib/types';
 import { formatPrice, sortProducts } from '@/lib/utils';
+import { useCategories } from '@/lib/hooks';
 
 const EMPTY_PRODUCT = {
   slug: '',
@@ -197,6 +198,11 @@ function ProductForm({ product, onClose, onSaved }: { product: StoreProduct | nu
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const { categories } = useCategories();
+  const categoryOptions = Array.from(new Set([
+    ...(categories.length > 0 ? categories.map((category) => category.name) : CATEGORIES),
+    form.category,
+  ].filter(Boolean)));
 
   const update = (field: string, value: unknown) => setForm((f) => ({ ...f, [field]: value }));
 
@@ -271,7 +277,7 @@ function ProductForm({ product, onClose, onSaved }: { product: StoreProduct | nu
             </Field>
             <Field label="Kategoria">
               <select className="w-full px-3 py-2 border border-brand-border rounded-lg text-sm" value={form.category} onChange={(e) => update('category', e.target.value)}>
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
               </select>
             </Field>
           </div>
