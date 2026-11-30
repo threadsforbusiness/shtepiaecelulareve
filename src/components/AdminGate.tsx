@@ -1,16 +1,26 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { LogOut, Home } from 'lucide-react';
-import { adminLogin, adminLogout, isAdminAuthed } from '@/lib/adminAuth';
+import { supabase } from '@/lib/supabase';
+import { authErrorMessage, checkIsAdmin, getAdminSession } from '@/lib/auth';
+import { useAuth } from '@/lib/hooks';
 import Logo from './Logo';
 
 export default function AdminGate({ children }: { children: ReactNode }) {
-  const [authed, setAuthed] = useState(isAdminAuthed());
+  const { session, isAdmin, loading } = useAuth();
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [ready, setReady] = useState(false);
 
-  if (authed) {
+  useEffect(() => {
+    if (!loading) setReady(true);
+  }, [loading]);
+
+  if (!ready) return <div className="min-h-screen bg-brand-bg" />;
+
+  if (session && isAdmin) {
     return (
       <div className="min-h-screen bg-white">
         <div className="border-b border-brand-border bg-brand-bg">
@@ -20,14 +30,11 @@ export default function AdminGate({ children }: { children: ReactNode }) {
               <span className="text-sm font-bold text-brand-ink hidden sm:inline">Admin</span>
             </Link>
             <div className="flex items-center gap-4">
-              <a href="/" className="text-xs text-brand-muted hover:text-brand-red flex items-center gap-1">
+              <Link to="/" className="text-xs text-brand-muted hover:text-brand-red flex items-center gap-1">
                 <Home className="w-3.5 h-3.5" /> Faqja
-              </a>
+              </Link>
               <button
-                onClick={() => {
-                  adminLogout();
-                  setAuthed(false);
-                }}
+                onClick={() => { void supabase.auth.signOut(); }}
                 className="text-xs text-brand-muted hover:text-brand-red flex items-center gap-1"
               >
                 <LogOut className="w-3.5 h-3.5" /> Dilni
@@ -40,6 +47,27 @@ export default function AdminGate({ children }: { children: ReactNode }) {
     );
   }
 
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError('');
+    await supabase.auth.signOut();
+    try {
+      const adminSession = await getAdminSession(user, pass);
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: adminSession.access_token,
+        refresh_token: adminSession.refresh_token,
+      });
+      if (sessionError || !(await checkIsAdmin())) {
+        setError('Nuk keni akses në panel');
+      }
+    } catch (cause) {
+      setError(authErrorMessage(cause));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-brand-bg px-4">
       <div className="w-full max-w-sm">
@@ -49,44 +77,18 @@ export default function AdminGate({ children }: { children: ReactNode }) {
             <h1 className="text-lg font-bold text-brand-ink">Admin Panel</h1>
             <p className="text-xs text-brand-muted mt-1">Shtëpia e Celulareve</p>
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (adminLogin(user, pass)) {
-                setAuthed(true);
-                setError('');
-              } else {
-                setError('Kredencialet janë të gabuara.');
-              }
-            }}
-            className="space-y-4"
-          >
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="text-xs font-medium text-brand-ink mb-1.5 block">Përdoruesi</label>
-              <input
-                type="text"
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
-                className="w-full px-3 py-2.5 border border-brand-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-ring"
-                placeholder="Smartstore"
-              />
+              <input type="text" value={user} onChange={(event) => setUser(event.target.value)} className="w-full px-3 py-2.5 border border-brand-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-ring" />
             </div>
             <div>
               <label className="text-xs font-medium text-brand-ink mb-1.5 block">Fjalëkalimi</label>
-              <input
-                type="password"
-                value={pass}
-                onChange={(e) => setPass(e.target.value)}
-                className="w-full px-3 py-2.5 border border-brand-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-ring"
-                placeholder="••••••••"
-              />
+              <input type="password" value={pass} onChange={(event) => setPass(event.target.value)} className="w-full px-3 py-2.5 border border-brand-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-ring" />
             </div>
             {error && <p className="text-xs text-brand-red">{error}</p>}
-            <button
-              type="submit"
-              className="w-full bg-brand-red text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-brand-red/90 transition-colors"
-            >
-              Hyni
+            <button type="submit" disabled={submitting} className="w-full bg-brand-red text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-brand-red/90 transition-colors disabled:opacity-50">
+              {submitting ? 'Po kontrollohet...' : 'Hyni'}
             </button>
           </form>
         </div>

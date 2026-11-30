@@ -17,6 +17,8 @@ import SearchPage from '@/pages/SearchPage';
 import LegalPage from '@/pages/LegalPage';
 import AdminPage from '@/pages/AdminPage';
 import AdminGate from '@/components/AdminGate';
+import AccountPage from '@/pages/AccountPage';
+import ResetPasswordPage from '@/pages/ResetPasswordPage';
 
 function App() {
   return (
@@ -47,6 +49,8 @@ function App() {
             'A ofroni financim? Po, ofrojmë financim me kuota mujore përmes partnerëve tanë bankarë.',
           ]} />} />
         </Route>
+        <Route path="/llogaria" element={<AccountPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/admin" element={<AdminGate><AdminPage /></AdminGate>} />
       </Routes>
     </BrowserRouter>

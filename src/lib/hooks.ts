@@ -2,6 +2,36 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { sortProducts } from './utils';
 import type { StoreSettings, StoreCategory, StoreProduct, StoreLocation } from './types';
+import { checkIsAdmin } from './auth';
+
+export function useAuth() {
+  const [session, setSession] = useState<import('@supabase/supabase-js').Session | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const update = async (nextSession: import('@supabase/supabase-js').Session | null) => {
+      const admin = nextSession ? await checkIsAdmin() : false;
+      if (active) {
+        setSession(nextSession);
+        setIsAdmin(admin);
+        setLoading(false);
+      }
+    };
+
+    supabase.auth.getSession().then(({ data }) => update(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      (async () => { await update(nextSession); })();
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  return { session, user: session?.user ?? null, isAdmin, loading };
+}
 
 export function useSettings() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);

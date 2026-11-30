@@ -1,8 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Menu, X, Phone } from 'lucide-react';
+import { Search, Menu, X, Phone, ShoppingCart, UserCircle, ChevronDown } from 'lucide-react';
 import Logo from './Logo';
+import AuthModal from './AuthModal';
 import { useState } from 'react';
-import { PHONE_DISPLAY, PHONE_TEL } from '@/lib/supabase';
+import { PHONE_DISPLAY, PHONE_TEL, supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/hooks';
 
 const NAV = [
   { label: 'Celular', href: '/category/Celular' },
@@ -16,16 +18,24 @@ const NAV = [
 export default function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const { user } = useAuth();
   const navigate = useNavigate();
 
-  const submitSearch = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitSearch = (event: React.FormEvent) => {
+    event.preventDefault();
     if (query.trim()) {
       navigate(`/search?q=${encodeURIComponent(query.trim())}`);
       setSearchOpen(false);
       setMobileOpen(false);
     }
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setAccountOpen(false);
   };
 
   return (
@@ -43,67 +53,60 @@ export default function Header() {
 
           <nav className="hidden lg:flex items-center gap-6 lg:order-2 flex-1">
             {NAV.map((item) => (
-              <Link
-                key={item.href}
-                to={item.href}
-                className="text-sm font-medium text-brand-ink hover:text-brand-red transition-colors"
-              >
+              <Link key={item.href} to={item.href} className="text-sm font-medium text-brand-ink hover:text-brand-red transition-colors">
                 {item.label}
               </Link>
             ))}
           </nav>
 
           <div className="flex items-center gap-3 order-3 lg:order-3 shrink-0">
-            <button
-              onClick={() => setSearchOpen((v) => !v)}
-              className="flex items-center gap-1.5 text-sm font-medium text-brand-ink hover:text-brand-red transition-colors"
-              aria-label="Kërko"
-            >
-              <Search className="w-5 h-5" />
-              <span className="hidden sm:inline">Kërko</span>
+            <button onClick={() => setSearchOpen((value) => !value)} className="flex items-center gap-1.5 text-sm font-medium text-brand-ink hover:text-brand-red transition-colors" aria-label="Kërko">
+              <Search className="w-5 h-5" /><span className="hidden sm:inline">Kërko</span>
             </button>
-            <button
-              onClick={() => setMobileOpen((v) => !v)}
-              className="lg:hidden p-1 text-brand-ink"
-              aria-label="Menu"
-            >
+            <Link to="/llogaria" className="relative text-brand-ink hover:text-brand-red" aria-label="Shporta">
+              <ShoppingCart className="w-5 h-5" />
+              <span className="absolute -right-2 -top-2 min-w-4 h-4 px-1 rounded-full bg-brand-red text-white text-[10px] leading-4 text-center">0</span>
+            </Link>
+            <div className="relative hidden sm:block">
+              <button onClick={() => user ? setAccountOpen((value) => !value) : setAuthOpen(true)} className="flex items-center gap-1.5 text-sm font-medium text-brand-ink hover:text-brand-red transition-colors">
+                <UserCircle className="w-5 h-5" />
+                <span className="hidden lg:inline">{user ? 'Llogaria ime' : 'Hyr / Regjistrohu'}</span>
+                {user && <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {user && accountOpen && (
+                <div className="absolute right-0 top-9 w-44 bg-white border border-brand-border rounded-lg shadow-lg p-1 z-20">
+                  <Link to="/llogaria" onClick={() => setAccountOpen(false)} className="block px-3 py-2 text-sm text-brand-ink hover:bg-brand-bg rounded">Porositë e mia</Link>
+                  <Link to="/llogaria?tab=addresses" onClick={() => setAccountOpen(false)} className="block px-3 py-2 text-sm text-brand-ink hover:bg-brand-bg rounded">Adresat</Link>
+                  <Link to="/llogaria?tab=profile" onClick={() => setAccountOpen(false)} className="block px-3 py-2 text-sm text-brand-ink hover:bg-brand-bg rounded">Profili</Link>
+                  <button onClick={signOut} className="w-full text-left px-3 py-2 text-sm text-brand-red hover:bg-brand-bg rounded">Dil</button>
+                </div>
+              )}
+            </div>
+            <button onClick={() => setMobileOpen((value) => !value)} className="lg:hidden p-1 text-brand-ink" aria-label="Menu">
               {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
-            <div className="hidden lg:block w-6" />
           </div>
         </div>
 
         {searchOpen && (
           <form onSubmit={submitSearch} className="pb-3 animate-fade-in">
-            <input
-              autoFocus
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Kërko produkte..."
-              className="w-full px-4 py-2.5 border border-brand-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-ring"
-            />
+            <input autoFocus type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Kërko produkte..." className="w-full px-4 py-2.5 border border-brand-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-ring" />
           </form>
         )}
 
         {mobileOpen && (
           <nav className="lg:hidden pb-4 flex flex-col gap-1 animate-fade-in">
+            <button onClick={() => user ? navigate('/llogaria') : setAuthOpen(true)} className="px-2 py-2.5 text-left text-sm font-medium text-brand-ink flex items-center gap-2 border-b border-brand-border/50">
+              <UserCircle className="w-4 h-4" /> {user ? 'Llogaria ime' : 'Hyr / Regjistrohu'}
+            </button>
             {NAV.map((item) => (
-              <Link
-                key={item.href}
-                to={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="px-2 py-2.5 text-sm font-medium text-brand-ink hover:text-brand-red border-b border-brand-border/50"
-              >
-                {item.label}
-              </Link>
+              <Link key={item.href} to={item.href} onClick={() => setMobileOpen(false)} className="px-2 py-2.5 text-sm font-medium text-brand-ink hover:text-brand-red border-b border-brand-border/50">{item.label}</Link>
             ))}
-            <a href={`tel:${PHONE_TEL}`} className="px-2 py-2.5 text-sm font-medium text-brand-ink flex items-center gap-2">
-              <Phone className="w-4 h-4" /> {PHONE_DISPLAY}
-            </a>
+            <a href={`tel:${PHONE_TEL}`} className="px-2 py-2.5 text-sm font-medium text-brand-ink flex items-center gap-2"><Phone className="w-4 h-4" /> {PHONE_DISPLAY}</a>
           </nav>
         )}
       </div>
+      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </header>
   );
 }
