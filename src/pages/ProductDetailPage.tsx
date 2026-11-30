@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Check, Calculator, ShieldCheck } from 'lucide-react';
+import { Check, Calculator, ShieldCheck, ShoppingCart } from 'lucide-react';
 import { useProduct, useProducts } from '@/lib/hooks';
 import { buildWhatsAppLink, computeVariantPrice, formatPrice, sortProducts } from '@/lib/utils';
+import { useCart } from '@/lib/cart';
 import ProductCard from '@/components/ProductCard';
 import TrustStrip from '@/components/TrustStrip';
 import PaymentStrip from '@/components/PaymentStrip';
@@ -11,6 +12,8 @@ export default function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const { product, loading } = useProduct(slug);
   const { products } = useProducts();
+  const { addItem } = useCart();
+  const [added, setAdded] = useState(false);
 
   const [selectedImage, setSelectedImage] = useState(0);
   const [selectedColor, setSelectedColor] = useState(0);
@@ -186,6 +189,17 @@ export default function ProductDetailPage() {
 
             {/* Action buttons */}
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <button
+                onClick={() => {
+                  addItem(product, { color: colorName, storage: storageName, condition: conditionName }, currentPrice);
+                  setAdded(true);
+                  setTimeout(() => setAdded(false), 2000);
+                }}
+                className="flex-1 flex items-center justify-center gap-2 bg-brand-ink text-white px-6 py-3.5 rounded-lg text-sm font-semibold hover:bg-brand-ink/90 transition-colors"
+              >
+                <ShoppingCart className="w-5 h-5" />
+                {added ? 'U shtua në shportë!' : 'Shto në shportë'}
+              </button>
               <a
                 href={waLink}
                 target="_blank"

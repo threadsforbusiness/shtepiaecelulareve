@@ -1,4 +1,5 @@
 import { WHATSAPP_NUMBER } from './supabase';
+import { SITE_URL } from './site';
 import type { StoreProduct } from './types';
 
 export function formatPrice(value: number): string {
@@ -88,8 +89,7 @@ export function buildWhatsAppLink(
   condition: string,
   price: number,
 ): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const productUrl = `${origin}/product/${product.slug}`;
+  const productUrl = `${SITE_URL}/product/${product.slug}`;
   const message =
     `Përshëndetje Shtëpia e Celulareve!\n` +
     `Dëshiroj të porosis:\n` +

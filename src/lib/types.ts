@@ -11,6 +11,12 @@ export interface StoreSettings {
   secondary_cta: string;
   secondary_link: string;
   updated_at: string;
+  shipping_fee: number;
+  delivery_time_text: string;
+  pickup_enabled: boolean;
+  iute_enabled: boolean;
+  iute_min: number;
+  iute_max: number;
 }
 
 export interface StoreCategory {
@@ -83,3 +89,72 @@ export const BRANDS = ['Apple', 'Samsung', 'Xiaomi', 'Google', 'Huawei', 'OnePlu
 export type BrandName = (typeof BRANDS)[number];
 
 export const STORAGE_PRESETS = ['64 GB', '128 GB', '128 GB eSIM', '256 GB', '256 GB eSIM', '512 GB', '512 GB eSIM', '1 TB', '1 TB eSIM', '2 TB eSIM', '4GB/64GB', '4GB/128GB', '6GB/128GB', '6GB/256GB', '8GB/128GB', '8GB/256GB', '12GB/256GB', '12GB/512GB', '12GB/1TB', '16GB/1TB'] as const;
+
+export interface PickupLocation {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  hours: string;
+  maps_url: string;
+  sort_order: number;
+  active: boolean;
+  created_at: string;
+}
+
+export type OrderStatus = 'new' | 'confirmed' | 'processing' | 'ready_or_shipped' | 'completed' | 'cancelled';
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled';
+export type DeliveryMethod = 'delivery' | 'pickup';
+export type PaymentMethod = 'cash' | 'iute';
+
+export interface OrderItem {
+  id: string;
+  order_id: string;
+  product_id: string;
+  sku: string;
+  name: string;
+  options: { color: string; storage: string; condition: string };
+  unit_price: number;
+  qty: number;
+  image_url: string;
+  product_url: string;
+  created_at: string;
+}
+
+export interface OrderEvent {
+  id: string;
+  order_id: string;
+  type: string;
+  from_status: OrderStatus | null;
+  to_status: OrderStatus | null;
+  note: string;
+  created_at: string;
+}
+
+export interface Order {
+  id: string;
+  order_number: string;
+  user_id: string;
+  status: OrderStatus;
+  delivery_method: DeliveryMethod;
+  pickup_location_id: string | null;
+  payment_method: PaymentMethod;
+  payment_status: PaymentStatus;
+  subtotal: number;
+  shipping_fee: number;
+  total: number;
+  currency: string;
+  contact_email: string;
+  customer_name: string;
+  phone: string;
+  shipping_address: {
+    address_line?: string;
+    city?: string;
+    zone?: string;
+    notes?: string;
+  };
+  note: string;
+  delivery_estimate: string;
+  created_at: string;
+  updated_at: string;
+}

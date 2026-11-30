@@ -5,6 +5,7 @@ import AuthModal from './AuthModal';
 import { useState } from 'react';
 import { PHONE_DISPLAY, PHONE_TEL, supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/hooks';
+import { useCart } from '@/lib/cart';
 
 const NAV = [
   { label: 'Celular', href: '/category/Celular' },
@@ -22,6 +23,7 @@ export default function Header() {
   const [authOpen, setAuthOpen] = useState(false);
   const [query, setQuery] = useState('');
   const { user } = useAuth();
+  const { count } = useCart();
   const navigate = useNavigate();
 
   const submitSearch = (event: React.FormEvent) => {
@@ -63,9 +65,9 @@ export default function Header() {
             <button onClick={() => setSearchOpen((value) => !value)} className="flex items-center gap-1.5 text-sm font-medium text-brand-ink hover:text-brand-red transition-colors" aria-label="Kërko">
               <Search className="w-5 h-5" /><span className="hidden sm:inline">Kërko</span>
             </button>
-            <Link to="/llogaria" className="relative text-brand-ink hover:text-brand-red" aria-label="Shporta">
+            <Link to="/shporta" className="relative text-brand-ink hover:text-brand-red" aria-label="Shporta">
               <ShoppingCart className="w-5 h-5" />
-              <span className="absolute -right-2 -top-2 min-w-4 h-4 px-1 rounded-full bg-brand-red text-white text-[10px] leading-4 text-center">0</span>
+              {count > 0 && <span className="absolute -right-2 -top-2 min-w-4 h-4 px-1 rounded-full bg-brand-red text-white text-[10px] leading-4 text-center">{count}</span>}
             </Link>
             <div className="relative hidden sm:block">
               <button onClick={() => user ? setAccountOpen((value) => !value) : setAuthOpen(true)} className="flex items-center gap-1.5 text-sm font-medium text-brand-ink hover:text-brand-red transition-colors">
