@@ -4,6 +4,10 @@
     "admin-login": {
       "hasChanged": false,
       "hash": "a4e5e94a85a10d23f7b6ae23a371c4191cc81a08e7d8aa6ad2696dd6177902a4"
+    },
+    "create-order": {
+      "hasChanged": false,
+      "hash": "eae6225fd0a3decf9ec83acb8ea118ac78e8ca9b7eb43fb4abbcc00692a6ebfe"
     }
   }
 }

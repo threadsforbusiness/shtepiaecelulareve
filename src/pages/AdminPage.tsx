@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { Package, LayoutGrid, MapPin } from 'lucide-react';
+import { Package, LayoutGrid, MapPin, ShoppingBag, Truck } from 'lucide-react';
 import ProductsAdmin from '@/components/admin/ProductsAdmin';
 import CategoriesAdmin from '@/components/admin/CategoriesAdmin';
 import StoresAdmin from '@/components/admin/StoresAdmin';
+import OrdersAdmin from '@/components/admin/OrdersAdmin';
+import ShippingAdmin from '@/components/admin/ShippingAdmin';
 
-type Tab = 'products' | 'categories' | 'stores';
+type Tab = 'products' | 'categories' | 'stores' | 'orders' | 'shipping';
 
 const TABS: { id: Tab; label: string; icon: typeof Package }[] = [
   { id: 'products', label: 'Produktet', icon: Package },
   { id: 'categories', label: 'Kategoritë', icon: LayoutGrid },
   { id: 'stores', label: 'Dyqanet', icon: MapPin },
-]
+  { id: 'orders', label: 'Porositë', icon: ShoppingBag },
+  { id: 'shipping', label: 'Dërgesa dhe pagesa', icon: Truck },
+];
 
 export default function AdminPage() {
   const [tab, setTab] = useState<Tab>('products');
@@ -37,6 +41,8 @@ export default function AdminPage() {
       {tab === 'products' && <ProductsAdmin />}
       {tab === 'categories' && <CategoriesAdmin />}
       {tab === 'stores' && <StoresAdmin />}
+      {tab === 'orders' && <OrdersAdmin />}
+      {tab === 'shipping' && <ShippingAdmin />}
     </div>
   );
 }

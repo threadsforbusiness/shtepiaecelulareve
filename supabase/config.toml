@@ -1,3 +1,7 @@
 [functions.admin-login]
 verify_jwt = false
 entrypoint = "./functions/admin-login/index.ts"
+
+[functions.create-order]
+verify_jwt = true
+entrypoint = "./functions/create-order/index.ts"

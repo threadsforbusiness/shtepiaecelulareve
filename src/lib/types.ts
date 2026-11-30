@@ -102,6 +102,19 @@ export interface PickupLocation {
   created_at: string;
 }
 
+export interface Address {
+  id: string;
+  label: string;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  address_line: string;
+  city: string;
+  zone: string;
+  notes: string;
+  is_default: boolean;
+}
+
 export type OrderStatus = 'new' | 'confirmed' | 'processing' | 'ready_or_shipped' | 'completed' | 'cancelled';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled';
 export type DeliveryMethod = 'delivery' | 'pickup';

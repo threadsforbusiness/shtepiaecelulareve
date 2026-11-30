@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, Package } from 'lucide-react';
 import { useAuth } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
+import { formatPrice } from '@/lib/utils';
+import type { Order, OrderItem, OrderStatus } from '@/lib/types';
 
 type AccountTab = 'orders' | 'addresses' | 'profile';
 type Profile = { full_name: string; phone: string };
@@ -17,6 +19,24 @@ type Address = {
   zone: string;
   notes: string;
   is_default: boolean;
+};
+
+const STATUS_LABELS: Record<OrderStatus, string> = {
+  new: 'E re',
+  confirmed: 'Konfirmuar',
+  processing: 'Në proces',
+  ready_or_shipped: 'Gati/Dërguar',
+  completed: 'Përfunduar',
+  cancelled: 'Anuluar',
+};
+
+const STATUS_COLORS: Record<OrderStatus, string> = {
+  new: 'bg-blue-100 text-blue-700',
+  confirmed: 'bg-indigo-100 text-indigo-700',
+  processing: 'bg-amber-100 text-amber-700',
+  ready_or_shipped: 'bg-purple-100 text-purple-700',
+  completed: 'bg-green-100 text-green-700',
+  cancelled: 'bg-red-100 text-red-700',
 };
 
 const emptyAddress: Omit<Address, 'id'> = {
@@ -34,6 +54,9 @@ export default function AccountPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
 
   useEffect(() => {
     const requestedTab = params.get('tab');
@@ -45,9 +68,11 @@ export default function AccountPage() {
     Promise.all([
       supabase.from('profiles').select('full_name, phone').eq('id', user.id).maybeSingle(),
       supabase.from('addresses').select('*').order('is_default', { ascending: false }).order('created_at', { ascending: false }),
-    ]).then(([profileResult, addressResult]) => {
+      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(50),
+    ]).then(([profileResult, addressResult, ordersResult]) => {
       if (profileResult.data) setProfile(profileResult.data as Profile);
       setAddresses((addressResult.data as Address[]) || []);
+      setOrders((ordersResult.data as Order[]) || []);
     });
   }, [user]);
 
@@ -56,6 +81,12 @@ export default function AccountPage() {
     setParams(nextTab === 'orders' ? {} : { tab: nextTab });
     setMessage('');
     setError('');
+  };
+
+  const openOrder = async (order: Order) => {
+    setSelectedOrder(order);
+    const { data } = await supabase.from('order_items').select('*').eq('order_id', order.id).order('created_at', { ascending: true });
+    setOrderItems((data as OrderItem[]) || []);
   };
 
   if (loading) return <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 text-sm text-brand-muted">Po ngarkohet...</div>;
@@ -113,7 +144,33 @@ export default function AccountPage() {
       {message && <p className="text-sm text-green-700 bg-green-50 px-3 py-2 rounded-lg mb-4">{message}</p>}
       {error && <p className="text-sm text-brand-red bg-brand-bg px-3 py-2 rounded-lg mb-4">{error}</p>}
 
-      {tab === 'orders' && <div className="border border-brand-border rounded-card p-8 text-center"><p className="text-brand-muted text-sm">Nuk keni porosi ende.</p></div>}
+      {tab === 'orders' && (
+        <div className="space-y-3">
+          {orders.length === 0 ? (
+            <div className="border border-brand-border rounded-card p-8 text-center">
+              <Package className="w-10 h-10 mx-auto text-brand-muted/40" />
+              <p className="text-brand-muted text-sm mt-3">Nuk keni porosi ende.</p>
+              <Link to="/" className="inline-block mt-4 bg-brand-red text-white px-5 py-2 rounded-lg text-sm font-medium">Vazhdo blerjet</Link>
+            </div>
+          ) : (
+            orders.map((order) => (
+              <button key={order.id} onClick={() => openOrder(order)} className="w-full text-left bg-white border border-brand-border rounded-card p-4 hover:border-brand-red/40 transition-colors">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-brand-ink">{order.order_number}</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[order.status]}`}>{STATUS_LABELS[order.status]}</span>
+                    </div>
+                    <p className="text-xs text-brand-muted mt-1">{new Date(order.created_at).toLocaleDateString('sq-AL')}</p>
+                    <p className="text-xs text-brand-muted">{order.delivery_method === 'delivery' ? 'Dërgesë' : 'Marrje në dyqan'}</p>
+                  </div>
+                  <span className="text-sm font-semibold text-brand-ink shrink-0">{formatPrice(order.total)}</span>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      )}
       {tab === 'addresses' && (
         <div className="space-y-4">
           {!addressForm && <button onClick={() => { setAddressForm(emptyAddress); setEditingAddress(null); setError(''); }} className="inline-flex items-center gap-2 bg-brand-red text-white px-4 py-2.5 rounded-lg text-sm font-medium"><Plus className="w-4 h-4" /> Shto adresë</button>}
@@ -123,6 +180,41 @@ export default function AccountPage() {
         </div>
       )}
       {tab === 'profile' && <ProfileForm profile={profile} setProfile={setProfile} onSubmit={saveProfile} saving={saving} />}
+
+      {selectedOrder && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setSelectedOrder(null)}>
+          <div className="bg-white rounded-card max-w-lg w-full max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-brand-ink">{selectedOrder.order_number}</h3>
+              <button onClick={() => setSelectedOrder(null)} className="text-brand-muted hover:text-brand-ink text-xl">✕</button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-sm mb-4">
+              <div><p className="text-brand-muted text-xs">Statusi</p><span className={`inline-block text-[10px] px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[selectedOrder.status]}`}>{STATUS_LABELS[selectedOrder.status]}</span></div>
+              <div><p className="text-brand-muted text-xs">Data</p><p className="text-brand-ink">{new Date(selectedOrder.created_at).toLocaleString('sq-AL')}</p></div>
+              <div><p className="text-brand-muted text-xs">Dërgesa</p><p className="text-brand-ink">{selectedOrder.delivery_method === 'delivery' ? 'Dërgesë' : 'Marrje'}</p></div>
+              <div><p className="text-brand-muted text-xs">Pagesa</p><p className="text-brand-ink">Para në dorëzim</p></div>
+            </div>
+            <h4 className="text-sm font-semibold text-brand-ink mb-2">Artikujt</h4>
+            <div className="space-y-2 mb-4">
+              {orderItems.map((item) => (
+                <div key={item.id} className="flex gap-3 text-sm border border-brand-border rounded-lg p-2">
+                  <img src={item.image_url} alt="" className="w-10 h-10 object-contain bg-brand-bg rounded shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-brand-ink line-clamp-1">{item.name}</p>
+                    <p className="text-brand-muted text-xs">{item.qty} × {formatPrice(item.unit_price)}</p>
+                  </div>
+                  <span className="text-brand-ink font-medium shrink-0">{formatPrice(item.unit_price * item.qty)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-brand-border pt-3 space-y-1.5">
+              <div className="flex justify-between text-sm text-brand-muted"><span>Nëntotali</span><span className="text-brand-ink">{formatPrice(selectedOrder.subtotal)}</span></div>
+              <div className="flex justify-between text-sm text-brand-muted"><span>Dërgesa</span><span className="text-brand-ink">{formatPrice(selectedOrder.shipping_fee)}</span></div>
+              <div className="flex justify-between text-base font-semibold text-brand-ink"><span>Totali</span><span>{formatPrice(selectedOrder.total)}</span></div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

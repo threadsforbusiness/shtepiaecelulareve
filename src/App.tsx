@@ -19,6 +19,9 @@ import AdminPage from '@/pages/AdminPage';
 import AdminGate from '@/components/AdminGate';
 import AccountPage from '@/pages/AccountPage';
 import ResetPasswordPage from '@/pages/ResetPasswordPage';
+import CartPage from '@/pages/CartPage';
+import CheckoutPage from '@/pages/CheckoutPage';
+import ConfirmationPage from '@/pages/ConfirmationPage';
 
 function App() {
   return (
@@ -33,6 +36,9 @@ function App() {
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/llogaria" element={<AccountPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/shporta" element={<CartPage />} />
+          <Route path="/porosia" element={<CheckoutPage />} />
+          <Route path="/porosia/:orderNumber" element={<ConfirmationPage />} />
           <Route path="/privacy" element={<LegalPage title="Politika e Privatësisë" body={[
             'Shtëpia e Celulareve respekton privatësinë tuaj. Të dhënat personale që na jepni përdoren vetëm për përpunimin e porosive dhe komunikimin me ju.',
             'Ne nuk i shesim apo shpërndajmë të dhënat tuaja palëve të treta. Mund të kërkoni fshirjen e të dhënave tuaj në çdo kohë duke na kontaktuar.',
