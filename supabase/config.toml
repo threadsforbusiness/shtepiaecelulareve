@@ -5,3 +5,15 @@ entrypoint = "./functions/admin-login/index.ts"
 [functions.create-order]
 verify_jwt = true
 entrypoint = "./functions/create-order/index.ts"
+
+[functions.iute-webhook]
+verify_jwt = false
+entrypoint = "./functions/iute-webhook/index.ts"
+
+[functions.iute-sync]
+verify_jwt = false
+entrypoint = "./functions/iute-sync/index.ts"
+
+[functions.iute-health]
+verify_jwt = true
+entrypoint = "./functions/iute-health/index.ts"

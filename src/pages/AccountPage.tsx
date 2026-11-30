@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Pencil, Plus, Trash2, Package } from 'lucide-react';
+import { Pencil, Plus, Trash2, Package, Loader2 } from 'lucide-react';
 import { useAuth } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/utils';
+import { loadIute, iuteCheckout } from '@/lib/iute';
 import type { Order, OrderItem, OrderStatus } from '@/lib/types';
 
 type AccountTab = 'orders' | 'addresses' | 'profile';
@@ -57,6 +58,7 @@ export default function AccountPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [iuteActionLoading, setIuteActionLoading] = useState(false);
 
   useEffect(() => {
     const requestedTab = params.get('tab');
@@ -87,6 +89,35 @@ export default function AccountPage() {
     setSelectedOrder(order);
     const { data } = await supabase.from('order_items').select('*').eq('order_id', order.id).order('created_at', { ascending: true });
     setOrderItems((data as OrderItem[]) || []);
+  };
+
+  const reopenIute = async () => {
+    if (!selectedOrder) return;
+    setIuteActionLoading(true);
+    const ok = await loadIute();
+    if (!ok) { setIuteActionLoading(false); return; }
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) { setIuteActionLoading(false); return; }
+    const { data } = await supabase.functions.invoke('create-order', {
+      body: JSON.stringify({ reopen_iute: true, order_number: selectedOrder.order_number }),
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    });
+    if (data?.iute_payload) {
+      iuteCheckout(data.iute_payload, {
+        onSuccess: () => { setIuteActionLoading(false); setSelectedOrder(null); },
+        onFailure: () => { setIuteActionLoading(false); },
+      });
+    } else {
+      setIuteActionLoading(false);
+    }
+  };
+
+  const switchToCash = async () => {
+    if (!selectedOrder) return;
+    await supabase.from('orders').update({ payment_method: 'cash', updated_at: new Date().toISOString() }).eq('id', selectedOrder.id);
+    setOrders((prev) => prev.map((o) => o.id === selectedOrder.id ? { ...o, payment_method: 'cash' } : o));
+    setSelectedOrder((prev) => prev ? { ...prev, payment_method: 'cash' } : null);
   };
 
   if (loading) return <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 text-sm text-brand-muted">Po ngarkohet...</div>;
@@ -192,8 +223,19 @@ export default function AccountPage() {
               <div><p className="text-brand-muted text-xs">Statusi</p><span className={`inline-block text-[10px] px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[selectedOrder.status]}`}>{STATUS_LABELS[selectedOrder.status]}</span></div>
               <div><p className="text-brand-muted text-xs">Data</p><p className="text-brand-ink">{new Date(selectedOrder.created_at).toLocaleString('sq-AL')}</p></div>
               <div><p className="text-brand-muted text-xs">Dërgesa</p><p className="text-brand-ink">{selectedOrder.delivery_method === 'delivery' ? 'Dërgesë' : 'Marrje'}</p></div>
-              <div><p className="text-brand-muted text-xs">Pagesa</p><p className="text-brand-ink">Para në dorëzim</p></div>
+              <div><p className="text-brand-muted text-xs">Pagesa</p><p className="text-brand-ink">{selectedOrder.payment_method === 'iute' ? 'IutePay' : 'Para në dorëzim'}{selectedOrder.payment_status === 'pending' && selectedOrder.payment_method === 'iute' && ' (në pritje)'}</p></div>
             </div>
+            {selectedOrder.payment_method === 'iute' && selectedOrder.payment_status === 'pending' && (
+              <div className="flex gap-2 mt-4">
+                <button onClick={reopenIute} disabled={iuteActionLoading} className="flex items-center gap-2 bg-brand-ink text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-60">
+                  {iuteActionLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Hap përsëri iute
+                </button>
+                <button onClick={switchToCash} className="border border-brand-border text-brand-ink px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-bg">
+                  Ndrysho në Paguaj Cash
+                </button>
+              </div>
+            )}
             <h4 className="text-sm font-semibold text-brand-ink mb-2">Artikujt</h4>
             <div className="space-y-2 mb-4">
               {orderItems.map((item) => (

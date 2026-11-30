@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { CheckCircle, Package, Truck, MapPin } from 'lucide-react';
+import { Link, useParams, useLocation } from 'react-router-dom';
+import { CheckCircle, Clock, Package, Truck, MapPin } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/hooks';
 import { formatPrice } from '@/lib/utils';
@@ -8,6 +8,8 @@ import type { Order, OrderItem } from '@/lib/types';
 
 export default function ConfirmationPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
+  const location = useLocation();
+  const iuteMessage = (location.state as { iuteMessage?: string } | null)?.iuteMessage;
   const { user, loading: authLoading } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
@@ -49,12 +51,23 @@ export default function ConfirmationPage() {
     );
   }
 
+  const isIutePending = order.payment_method === 'iute' && order.payment_status === 'pending';
+
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
       <div className="text-center mb-8">
-        <CheckCircle className="w-14 h-14 mx-auto text-green-600" />
-        <h1 className="text-2xl sm:text-3xl font-semibold text-brand-ink mt-4">Porosia u plotësua!</h1>
+        {isIutePending ? (
+          <Clock className="w-14 h-14 mx-auto text-amber-500" />
+        ) : (
+          <CheckCircle className="w-14 h-14 mx-auto text-green-600" />
+        )}
+        <h1 className="text-2xl sm:text-3xl font-semibold text-brand-ink mt-4">
+          {isIutePending ? 'Porosia u krijua' : 'Porosia u plotësua!'}
+        </h1>
         <p className="text-sm text-brand-muted mt-2">Numri i porosisë: <span className="font-semibold text-brand-ink">{order.order_number}</span></p>
+        {iuteMessage && (
+          <p className="text-sm text-amber-700 bg-amber-50 px-4 py-3 rounded-lg mt-4 max-w-md mx-auto">{iuteMessage}</p>
+        )}
       </div>
 
       <div className="border border-brand-border rounded-card p-5 bg-white mb-6">
@@ -71,7 +84,10 @@ export default function ConfirmationPage() {
             <Package className="w-4 h-4 text-brand-muted mt-0.5" />
             <div>
               <p className="text-brand-muted">Pagesa</p>
-              <p className="text-brand-ink font-medium">Para në dorëzim (Cash)</p>
+              <p className="text-brand-ink font-medium">
+                {order.payment_method === 'iute' ? 'IutePay' : 'Para në dorëzim (Cash)'}
+                {isIutePending && <span className="text-amber-600 ml-1">(në pritje)</span>}
+              </p>
             </div>
           </div>
         </div>
