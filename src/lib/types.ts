@@ -17,6 +17,9 @@ export interface StoreSettings {
   iute_enabled: boolean;
   iute_min: number;
   iute_max: number;
+  iute_admin_only: boolean;
+  last_webhook_at: string | null;
+  last_sync_at: string | null;
 }
 
 export interface StoreCategory {
@@ -168,6 +171,10 @@ export interface Order {
   };
   note: string;
   delivery_estimate: string;
+  iute_status: string | null;
+  iute_loan_amount: number | null;
+  iute_session_id: string | null;
+  iute_last_checked_at: string | null;
   created_at: string;
   updated_at: string;
 }
