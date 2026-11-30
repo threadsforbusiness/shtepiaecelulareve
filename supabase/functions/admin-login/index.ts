@@ -74,7 +74,7 @@ Deno.serve(async (request: Request) => {
     }
 
     const { data: authResult } = await adminClient.auth.signInWithPassword({ email, password });
-    const signedInUserId = authResult.user?.id ?? null;
+    const signedInUserId = authResult?.user?.id ?? null;
     const isAdmin = Boolean(signedInUserId && (!expectedUserId || signedInUserId === expectedUserId) && (await adminClient.from('admin_users').select('user_id').eq('user_id', signedInUserId).maybeSingle()).data);
 
     if (!authResult.session) {

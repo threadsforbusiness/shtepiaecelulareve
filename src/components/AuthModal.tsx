@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 
 export default function AuthModal({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate();
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [forgot, setForgot] = useState(false);
   const [name, setName] = useState('');
@@ -119,7 +117,6 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
           <button onClick={() => { setForgot(true); clearFeedback(); }} className="w-full mt-4 text-sm text-brand-red hover:underline">Harrova fjalëkalimin</button>
         )}
         {forgot && <button onClick={() => { setForgot(false); clearFeedback(); }} className="w-full mt-4 text-sm text-brand-muted hover:text-brand-ink">Kthehu te hyrja</button>}
-        {tab === 'register' && !forgot && <button onClick={() => { onClose(); navigate('/llogaria'); }} className="hidden" />}
       </div>
     </div>
   );

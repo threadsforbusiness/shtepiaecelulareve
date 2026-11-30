@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/lib/hooks';
 import { supabase } from '@/lib/supabase';
-import type { StoreProduct } from '@/lib/types';
 
 type AccountTab = 'orders' | 'addresses' | 'profile';
 type Profile = { full_name: string; phone: string };

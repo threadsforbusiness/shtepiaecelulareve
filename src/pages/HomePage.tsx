@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import { useCategories, useProducts, useSettings } from '@/lib/hooks';
+import { useCategories, useProducts } from '@/lib/hooks';
 import ProductCard from '@/components/ProductCard';
 import TrustStrip from '@/components/TrustStrip';
 import PaymentStrip from '@/components/PaymentStrip';
@@ -10,7 +10,6 @@ const BRAND_FILTER_TABS = ['iPhone', 'Samsung', 'Xiaomi', 'Google'];
 const HOMEPAGE_MAX = 20;
 
 export default function HomePage() {
-  const { settings } = useSettings();
   const { categories } = useCategories();
   const { products, loading } = useProducts();
   const [activeTab, setActiveTab] = useState('Të Gjithë');
