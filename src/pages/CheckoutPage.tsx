@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Truck, MapPin, Banknote, Lock, Loader2 } from 'lucide-react';
+import { Truck, MapPin, Banknote, Lock, Loader2, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/hooks';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/utils';
 import { loadIute, iuteCheckout, hasIutePublicKey } from '@/lib/iute';
+import AuthModal from '@/components/AuthModal';
 import type { StoreSettings, PickupLocation, Address } from '@/lib/types';
 
 export default function CheckoutPage() {
@@ -23,18 +24,26 @@ export default function CheckoutPage() {
   const [iuteLoading, setIuteLoading] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
   const [infoMessage, setInfoMessage] = useState('');
+  const [authOpen, setAuthOpen] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'iute'>('cash');
   const [pickupLocationId, setPickupLocationId] = useState('');
   const [selectedAddressId, setSelectedAddressId] = useState('');
-  const [customerName, setCustomerName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [addressLine, setAddressLine] = useState('');
   const [city, setCity] = useState('');
   const [zone, setZone] = useState('');
   const [note, setNote] = useState('');
+
+  const errorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     Promise.all([
@@ -51,7 +60,9 @@ export default function CheckoutPage() {
     if (!user) return;
     supabase.from('profiles').select('full_name, phone').eq('id', user.id).maybeSingle().then(({ data }) => {
       if (data) {
-        setCustomerName(data.full_name || '');
+        const parts = (data.full_name || '').split(' ');
+        setFirstName(parts[0] || '');
+        setLastName(parts.slice(1).join(' ') || '');
         setPhone(data.phone || '');
         setEmail(user.email || '');
       }
@@ -68,7 +79,6 @@ export default function CheckoutPage() {
 
   const total = subtotal + shippingFee;
 
-  // Determine if IutePay should be available
   const iuteAvailable = useMemo(() => {
     if (!settings?.iute_enabled) return false;
     if (total < (settings.iute_min || 20000) || total > (settings.iute_max || 600000)) return false;
@@ -78,24 +88,20 @@ export default function CheckoutPage() {
     return true;
   }, [settings, total, isAdmin, iuteReady]);
 
-  // Preload IUTE script when iute_enabled and user is admin (or admin_only is off)
   useEffect(() => {
     if (!settings?.iute_enabled) return;
     if (settings.iute_admin_only && !isAdmin) return;
     if (!hasIutePublicKey()) return;
-
     setIuteLoading(true);
-    loadIute().then((ok) => {
-      setIuteReady(ok);
-      setIuteLoading(false);
-    });
+    loadIute().then((ok) => { setIuteReady(ok); setIuteLoading(false); });
   }, [settings, isAdmin]);
 
   useEffect(() => {
     if (selectedAddressId) {
       const addr = addresses.find((a) => a.id === selectedAddressId);
       if (addr) {
-        setCustomerName(`${addr.first_name} ${addr.last_name}`.trim() || customerName);
+        setFirstName(addr.first_name || firstName);
+        setLastName(addr.last_name || lastName);
         setPhone(addr.phone || phone);
         setAddressLine(addr.address_line || '');
         setCity(addr.city || '');
@@ -104,16 +110,31 @@ export default function CheckoutPage() {
     }
   }, [selectedAddressId]);
 
-  const validate = (): string | null => {
-    if (!customerName.trim()) return 'Plotësoni emrin.';
-    if (!phone.trim()) return 'Plotësoni numrin e telefonit.';
-    if (!email.trim()) return 'Plotësoni emailin.';
+  const scrollToError = () => {
+    setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+  };
+
+  const validate = (): boolean => {
+    const errors: Record<string, string> = {};
+    if (!firstName.trim()) errors.firstName = 'Plotësoni emrin.';
+    if (!lastName.trim()) errors.lastName = 'Plotësoni mbiemrin.';
+    if (!phone.trim()) errors.phone = 'Plotësoni numrin e telefonit.';
+    if (!email.trim()) errors.email = 'Plotësoni emailin.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = 'Vendosni një email të vlefshëm.';
+    if (!user && password.length < 8) errors.password = 'Fjalëkalimi duhet të ketë të paktën 8 karaktere.';
     if (deliveryMethod === 'delivery') {
-      if (!addressLine.trim()) return 'Plotësoni adresën.';
-      if (!city.trim()) return 'Plotësoni qytetin.';
+      if (!addressLine.trim()) errors.addressLine = 'Plotësoni adresën.';
+      if (!city.trim()) errors.city = 'Plotësoni qytetin.';
     }
-    if (deliveryMethod === 'pickup' && !pickupLocationId) return 'Zgjidhni pikën e marrjes.';
-    return null;
+    if (deliveryMethod === 'pickup' && !pickupLocationId) errors.pickupLocation = 'Zgjidhni pikën e marrjes.';
+    if (!termsAccepted) errors.terms = 'Prano kushtet e përdorimit për të vazhduar.';
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      scrollToError();
+      return false;
+    }
+    return true;
   };
 
   const createOrder = useCallback(async (method: 'cash' | 'iute'): Promise<{ id: string; order_number: string; total: number; iute_payload?: Record<string, unknown> } | null> => {
@@ -121,12 +142,13 @@ export default function CheckoutPage() {
     const token = sessionData.session?.access_token;
     if (!token) { setError('Sesioni ka skaduar. Hyni përsëri.'); return null; }
 
+    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
     const payload = {
       items: items.map((item) => ({ product_id: item.product.id, options: item.options, qty: item.qty })),
       delivery_method: deliveryMethod,
       pickup_location_id: deliveryMethod === 'pickup' ? pickupLocationId : null,
       payment_method: method,
-      customer_name: customerName.trim(),
+      customer_name: fullName,
       phone: phone.trim(),
       contact_email: email.trim(),
       shipping_address: deliveryMethod === 'delivery' ? { address_line: addressLine.trim(), city: city.trim(), zone: zone.trim(), notes: note.trim() } : {},
@@ -141,35 +163,65 @@ export default function CheckoutPage() {
     if (fnError) throw fnError;
     if (!data || data.error) { setError(data?.error || 'Porosia nuk u krijua. Provoni përsëri.'); return null; }
     return data;
-  }, [items, deliveryMethod, pickupLocationId, customerName, phone, email, addressLine, city, zone, note]);
+  }, [items, deliveryMethod, pickupLocationId, firstName, lastName, phone, email, addressLine, city, zone, note]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
     setInfoMessage('');
-    const validationError = validate();
-    if (validationError) { setError(validationError); return; }
+    setFieldErrors({});
+
+    if (!validate()) return;
 
     setSubmitting(true);
+
     try {
-      if (paymentMethod === 'iute') {
-        // Create order first (status new, payment_status pending, iute_status PENDING)
-        const orderData = await createOrder('iute');
-        if (!orderData || !orderData.iute_payload) {
+      // If guest, create account first
+      if (!user) {
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { data: { full_name: `${firstName.trim()} ${lastName.trim()}`.trim(), phone: phone.trim() } },
+        });
+
+        if (signUpError) {
+          if (signUpError.message.includes('already') || signUpError.message.includes('registered') || signUpError.message.includes('exists')) {
+            setError('Ky email ka tashmë llogari. Hyr për të vazhduar.');
+            setAuthOpen(true);
+            setSubmitting(false);
+            return;
+          }
+          setError(signUpError.message.includes('password') ? 'Fjalëkalimi është shumë i dobët.' : 'Regjistrimi nuk u krye. Kontrolloni të dhënat dhe provoni përsëri.');
           setSubmitting(false);
           return;
         }
 
-        // Clear cart — order is created
-        clear();
+        if (!signUpData.session) {
+          setInfoMessage('Llogaria u krijua. Konfirmo emailin dhe pastaj vazhdo me porosinë.');
+          setSubmitting(false);
+          return;
+        }
 
-        // Open IUTE popup with server-built payload
+        // Save profile data
+        const userId = signUpData.user?.id;
+        if (userId) {
+          await supabase.from('profiles').upsert({
+            id: userId,
+            full_name: `${firstName.trim()} ${lastName.trim()}`.trim(),
+            phone: phone.trim(),
+          });
+        }
+      }
+
+      if (paymentMethod === 'iute') {
+        const orderData = await createOrder('iute');
+        if (!orderData || !orderData.iute_payload) { setSubmitting(false); return; }
+        clear();
         setPopupOpen(true);
         iuteCheckout(orderData.iute_payload, {
           onSuccess: () => {
             setPopupOpen(false);
             setSubmitting(false);
-            setInfoMessage('');
             navigate(`/porosia/${orderData.order_number}`, {
               state: { iuteMessage: 'Aplikimi juaj po përpunohet nga IuteCredit. Do të njoftoheni sapo të konfirmohet.' },
             });
@@ -177,25 +229,19 @@ export default function CheckoutPage() {
           onFailure: (result) => {
             setPopupOpen(false);
             setSubmitting(false);
-            const errMsg = result?.error || 'Pagesa me IutePay dështoi. Porosia mbetet në pritje; mund ta provosh përsëri nga Porositë e mia.';
-            setError(errMsg);
+            setError(result?.error || 'Pagesa me IutePay dështoi. Porosia mbetet në pritje; mund ta provosh përsëri nga Porositë e mia.');
           },
         });
-
-        // Detect popup closed (check container after a delay)
         setTimeout(() => {
           const container = document.querySelector('.iute-checkout-container');
           if (!container) {
             console.info('popup closed');
             setPopupOpen(false);
             setSubmitting(false);
-            if (!error) {
-              setInfoMessage('Pagesa nuk u përfundua. Porosia mbetet në pritje; mund ta provosh përsëri nga Porositë e mia.');
-            }
+            if (!error) setInfoMessage('Pagesa nuk u përfundua. Porosia mbetet në pritje; mund ta provosh përsëri nga Porositë e mia.');
           }
         }, 3000);
       } else {
-        // Cash order
         const orderData = await createOrder('cash');
         if (!orderData) { setSubmitting(false); return; }
         clear();
@@ -211,16 +257,6 @@ export default function CheckoutPage() {
     return <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-sm text-brand-muted">Po ngarkohet...</div>;
   }
 
-  if (!user) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
-        <h1 className="text-2xl font-semibold text-brand-ink">Porosia</h1>
-        <p className="text-sm text-brand-muted mt-2">Hyni në llogari për të vazhduar me porosinë.</p>
-        <Link to="/llogaria" className="inline-block mt-6 bg-brand-red text-white px-6 py-2.5 rounded-lg text-sm font-medium">Hyr në llogari</Link>
-      </div>
-    );
-  }
-
   if (items.length === 0) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
@@ -234,6 +270,7 @@ export default function CheckoutPage() {
   const iuteMin = settings?.iute_min || 20000;
   const iuteMax = settings?.iute_max || 600000;
   const showIuteOption = settings?.iute_enabled && (!settings.iute_admin_only || isAdmin) && hasIutePublicKey();
+  const hasErrors = Object.keys(fieldErrors).length > 0;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
@@ -252,7 +289,10 @@ export default function CheckoutPage() {
         <div className="lg:col-span-2 space-y-6">
           {/* Delivery method */}
           <section className="border border-brand-border rounded-card p-5 bg-white">
-            <h2 className="text-sm font-semibold text-brand-ink mb-4">Mënyra e dërgesës</h2>
+            <div className="flex items-center gap-2 mb-4">
+              <span className="w-6 h-6 rounded-full bg-brand-ink text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
+              <h2 className="text-sm font-semibold text-brand-ink">Mënyra e dërgesës</h2>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
@@ -289,13 +329,18 @@ export default function CheckoutPage() {
                     <option key={loc.id} value={loc.id}>{loc.name} — {loc.address}</option>
                   ))}
                 </select>
+                {fieldErrors.pickupLocation && <p className="text-xs text-brand-red mt-1">{fieldErrors.pickupLocation}</p>}
               </div>
             )}
           </section>
 
           {/* Contact + address */}
           <section className="border border-brand-border rounded-card p-5 bg-white space-y-4">
-            <h2 className="text-sm font-semibold text-brand-ink">Të dhënat e kontaktit</h2>
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-brand-ink text-white text-xs font-bold flex items-center justify-center shrink-0">2</span>
+              <h2 className="text-sm font-semibold text-brand-ink">Informacion kontakti</h2>
+            </div>
+
             {addresses.length > 0 && deliveryMethod === 'delivery' && (
               <div>
                 <label className="text-xs text-brand-muted block mb-1.5">Përdor adresën e ruajtur</label>
@@ -307,24 +352,79 @@ export default function CheckoutPage() {
                 </select>
               </div>
             )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Emri i plotë"><input value={customerName} onChange={(e) => setCustomerName(e.target.value)} className={inputClass} /></Field>
-              <Field label="Telefoni"><input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} /></Field>
-              <Field label="Email" wide><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} /></Field>
+              <Field label="Emri" error={fieldErrors.firstName}>
+                <input autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Mbiemri" error={fieldErrors.lastName}>
+                <input autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Telefoni" error={fieldErrors.phone}>
+                <input autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Email" error={fieldErrors.email}>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={inputClass}
+                  readOnly={!!user}
+                />
+              </Field>
+
+              {/* Guest: password field */}
+              {!user && (
+                <Field label="Krijo një fjalëkalim" error={fieldErrors.password} wide>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className={`${inputClass} pr-10`}
+                    />
+                    <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-muted" aria-label="Shfaq fjalëkalimin">
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </Field>
+              )}
+
+              {/* Guest: login link */}
+              {!user && (
+                <div className="sm:col-span-2 text-sm text-brand-muted">
+                  Keni llogari?{' '}
+                  <button type="button" onClick={() => setAuthOpen(true)} className="text-brand-red font-medium hover:underline">Hyr</button>
+                </div>
+              )}
+
               {deliveryMethod === 'delivery' && (
                 <>
-                  <Field label="Adresa" wide><input value={addressLine} onChange={(e) => setAddressLine(e.target.value)} className={inputClass} /></Field>
-                  <Field label="Qyteti"><input value={city} onChange={(e) => setCity(e.target.value)} className={inputClass} /></Field>
-                  <Field label="Zona"><input value={zone} onChange={(e) => setZone(e.target.value)} className={inputClass} /></Field>
+                  <Field label="Adresa" error={fieldErrors.addressLine} wide>
+                    <input autoComplete="address-line1" value={addressLine} onChange={(e) => setAddressLine(e.target.value)} className={inputClass} />
+                  </Field>
+                  <Field label="Qyteti" error={fieldErrors.city}>
+                    <input autoComplete="address-level2" value={city} onChange={(e) => setCity(e.target.value)} className={inputClass} />
+                  </Field>
+                  <Field label="Zona">
+                    <input value={zone} onChange={(e) => setZone(e.target.value)} className={inputClass} />
+                  </Field>
                 </>
               )}
-              <Field label="Shënim (opsionale)" wide><textarea value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} rows={2} /></Field>
+              <Field label="Shënim (opsionale)" wide>
+                <textarea value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} rows={2} />
+              </Field>
             </div>
           </section>
 
           {/* Payment */}
           <section className="border border-brand-border rounded-card p-5 bg-white">
-            <h2 className="text-sm font-semibold text-brand-ink mb-4">Mënyra e pagesës</h2>
+            <div className="flex items-center gap-2 mb-4">
+              <span className="w-6 h-6 rounded-full bg-brand-ink text-white text-xs font-bold flex items-center justify-center shrink-0">3</span>
+              <h2 className="text-sm font-semibold text-brand-ink">Mënyra e pagesës</h2>
+            </div>
             <button
               type="button"
               onClick={() => setPaymentMethod('cash')}
@@ -398,20 +498,45 @@ export default function CheckoutPage() {
               <div className="flex justify-between text-sm text-brand-muted"><span>Dërgesa</span><span className="text-brand-ink">{shippingFee === 0 ? 'Falas' : formatPrice(shippingFee)}</span></div>
               <div className="flex justify-between text-base font-semibold text-brand-ink pt-2 border-t border-brand-border"><span>Totali</span><span>{formatPrice(total)}</span></div>
             </div>
-            {infoMessage && <p className="text-sm text-amber-700 bg-amber-50 px-3 py-2 rounded-lg mt-4">{infoMessage}</p>}
-            {error && <p className="text-sm text-brand-red bg-brand-bg px-3 py-2 rounded-lg mt-4">{error}</p>}
+
+            {/* Terms checkbox */}
+            <label className="flex items-start gap-2 text-xs text-brand-muted mt-4 cursor-pointer">
+              <input type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} className="mt-0.5" />
+              <span>Pranoj <Link to="/terms" target="_blank" className="text-brand-red hover:underline">kushtet e përdorimit</Link> dhe <Link to="/privacy" target="_blank" className="text-brand-red hover:underline">politikën e privatësisë</Link>.</span>
+            </label>
+            {fieldErrors.terms && <p className="text-xs text-brand-red mt-1">{fieldErrors.terms}</p>}
+
+            <div ref={errorRef}>
+              {infoMessage && <p className="text-sm text-amber-700 bg-amber-50 px-3 py-2 rounded-lg mt-4">{infoMessage}</p>}
+              {error && <p className="text-sm text-brand-red bg-brand-bg px-3 py-2 rounded-lg mt-4">{error}</p>}
+              {hasErrors && !error && !infoMessage && <p className="text-sm text-brand-red bg-brand-bg px-3 py-2 rounded-lg mt-4">Plotësoni të gjitha fushat e shënuara.</p>}
+            </div>
+
             <button type="submit" disabled={submitting} className="w-full bg-brand-red text-white px-6 py-3 rounded-lg text-sm font-semibold hover:bg-brand-red/90 transition-colors mt-4 disabled:opacity-60 flex items-center justify-center gap-2">
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {submitting ? 'Po procesohet...' : paymentMethod === 'iute' ? `Vazhdo me iute — ${formatPrice(total)}` : 'Plotëso porosinë'}
+              {submitting ? 'Po procesohet...' : paymentMethod === 'iute' ? `Vazhdo me iute — ${formatPrice(total)}` : 'Vendos Porosinë'}
             </button>
           </div>
         </div>
       </form>
+
+      {authOpen && (
+        <AuthModal
+          onClose={() => setAuthOpen(false)}
+          prefillEmail={email}
+        />
+      )}
     </div>
   );
 }
 
 const inputClass = 'w-full px-3 py-2.5 border border-brand-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-ring';
-function Field({ label, children, wide = false }: { label: string; children: React.ReactNode; wide?: boolean }) {
-  return <label className={wide ? 'sm:col-span-2' : ''}><span className="text-xs font-medium text-brand-ink mb-1.5 block">{label}</span>{children}</label>;
+function Field({ label, children, wide = false, error }: { label: string; children: React.ReactNode; wide?: boolean; error?: string }) {
+  return (
+    <label className={wide ? 'sm:col-span-2' : ''}>
+      <span className="text-xs font-medium text-brand-ink mb-1.5 block">{label}</span>
+      {children}
+      {error && <p className="text-xs text-brand-red mt-1">{error}</p>}
+    </label>
+  );
 }

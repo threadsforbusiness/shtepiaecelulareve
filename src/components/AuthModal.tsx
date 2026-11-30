@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
-export default function AuthModal({ onClose }: { onClose: () => void }) {
+export default function AuthModal({ onClose, prefillEmail }: { onClose: () => void; prefillEmail?: string }) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [forgot, setForgot] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(prefillEmail ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState('');
