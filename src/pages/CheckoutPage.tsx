@@ -47,7 +47,7 @@ export default function CheckoutPage() {
   useEffect(() => {
     Promise.all([
       supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('pickup_locations').select('*').eq('active', true).eq('address', 'Shtëpia e Celulareve, Rruga E Durrësit 31, Tiranë, Albania').maybeSingle(),
+      supabase.from('pickup_locations').select('*').eq('active', true).eq('name', 'Shtëpia e Celulareve').maybeSingle(),
     ]).then(([settingsResult, pickupResult]) => {
       setSettings(settingsResult.data as StoreSettings | null);
       setPickupLocation(pickupResult.data as PickupLocation | null);
