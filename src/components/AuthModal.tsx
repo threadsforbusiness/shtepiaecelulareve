@@ -1,8 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
-export default function AuthModal({ onClose, prefillEmail }: { onClose: () => void; prefillEmail?: string }) {
+type AuthModalProps = {
+  onClose: () => void;
+  prefillEmail?: string;
+};
+
+export default function AuthModal({ onClose, prefillEmail }: AuthModalProps) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [forgot, setForgot] = useState(false);
   const [name, setName] = useState('');
@@ -13,8 +19,52 @@ export default function AuthModal({ onClose, prefillEmail }: { onClose: () => vo
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusable = 'button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])';
+    const focusFirst = () => {
+      const first = panelRef.current?.querySelector<HTMLElement>(focusable);
+      first?.focus();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !panelRef.current) return;
+      const elements = Array.from(panelRef.current.querySelectorAll<HTMLElement>(focusable)).filter((element) => !element.hasAttribute('disabled'));
+      if (elements.length === 0) return;
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    requestAnimationFrame(focusFirst);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      openerRef.current?.focus();
+    };
+  }, [onClose]);
 
   const clearFeedback = () => { setMessage(''); setError(''); };
+
+  const focusAndScroll = (event: React.FocusEvent<HTMLInputElement>) => {
+    event.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -73,34 +123,41 @@ export default function AuthModal({ onClose, prefillEmail }: { onClose: () => vo
     setMessage('Nëse ky email është i regjistruar, do të merrni një lidhje për ndryshimin e fjalëkalimit.');
   };
 
-  return (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-card w-full max-w-md border border-brand-border p-6" onClick={(event) => event.stopPropagation()}>
+  return createPortal(
+    <div
+      ref={overlayRef}
+      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      onMouseDown={(event) => { if (event.target === overlayRef.current) onClose(); }}
+    >
+      <div ref={panelRef} className="w-full max-w-[420px] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-[14px] border border-brand-border bg-white p-6 shadow-xl sm:p-6" onMouseDown={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-lg font-semibold text-brand-ink">{forgot ? 'Rivendos fjalëkalimin' : tab === 'login' ? 'Hyr në llogari' : 'Krijo llogari'}</h2>
-          <button onClick={onClose} aria-label="Mbyll"><X className="w-5 h-5 text-brand-muted" /></button>
+          <h2 id="auth-modal-title" className="text-lg font-semibold text-brand-ink">{forgot ? 'Rivendos fjalëkalimin' : tab === 'login' ? 'Hyr në llogari' : 'Krijo llogari'}</h2>
+          <button type="button" onClick={onClose} aria-label="Mbyll" className="flex h-11 w-11 items-center justify-center rounded-lg text-brand-muted hover:bg-brand-bg"><X className="w-5 h-5" /></button>
         </div>
 
         {!forgot && (
           <div className="grid grid-cols-2 gap-1 p-1 bg-brand-bg rounded-lg mb-5">
-            <button onClick={() => { setTab('login'); clearFeedback(); }} className={`py-2 rounded-md text-sm font-medium ${tab === 'login' ? 'bg-white text-brand-ink shadow-sm' : 'text-brand-muted'}`}>Hyr</button>
-            <button onClick={() => { setTab('register'); clearFeedback(); }} className={`py-2 rounded-md text-sm font-medium ${tab === 'register' ? 'bg-white text-brand-ink shadow-sm' : 'text-brand-muted'}`}>Regjistrohu</button>
+            <button type="button" onClick={() => { setTab('login'); clearFeedback(); }} className={`py-2 rounded-md text-sm font-medium ${tab === 'login' ? 'bg-white text-brand-ink shadow-sm' : 'text-brand-muted'}`}>Hyr</button>
+            <button type="button" onClick={() => { setTab('register'); clearFeedback(); }} className={`py-2 rounded-md text-sm font-medium ${tab === 'register' ? 'bg-white text-brand-ink shadow-sm' : 'text-brand-muted'}`}>Regjistrohu</button>
           </div>
         )}
 
         <form onSubmit={forgot ? resetPassword : submit} className="space-y-4">
           {tab === 'register' && !forgot && (
             <>
-              <Field label="Emri"><input value={name} onChange={(event) => setName(event.target.value)} className={inputClass} /></Field>
-              <Field label="Telefoni"><input value={phone} onChange={(event) => setPhone(event.target.value)} className={inputClass} /></Field>
+              <Field label="Emri"><input value={name} onChange={(event) => setName(event.target.value)} className={inputClass} onFocus={focusAndScroll} /></Field>
+              <Field label="Telefoni"><input value={phone} onChange={(event) => setPhone(event.target.value)} className={inputClass} onFocus={focusAndScroll} /></Field>
             </>
           )}
-          <Field label="Email"><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} /></Field>
+          <Field label="Email"><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} onFocus={focusAndScroll} /></Field>
           {!forgot && (
             <Field label="Fjalëkalimi">
               <div className="relative">
-                <input type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} className={`${inputClass} pr-10`} />
-                <button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-muted" aria-label="Shfaq fjalëkalimin">
+                <input type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} className={`${inputClass} pr-10`} onFocus={focusAndScroll} />
+                <button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-muted" aria-label="Shfaq fjalëkalimin">
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
@@ -114,11 +171,12 @@ export default function AuthModal({ onClose, prefillEmail }: { onClose: () => vo
         </form>
 
         {!forgot && tab === 'login' && (
-          <button onClick={() => { setForgot(true); clearFeedback(); }} className="w-full mt-4 text-sm text-brand-red hover:underline">Harrova fjalëkalimin</button>
+          <button type="button" onClick={() => { setForgot(true); clearFeedback(); }} className="w-full mt-4 text-sm text-brand-red hover:underline">Harrova fjalëkalimin</button>
         )}
-        {forgot && <button onClick={() => { setForgot(false); clearFeedback(); }} className="w-full mt-4 text-sm text-brand-muted hover:text-brand-ink">Kthehu te hyrja</button>}
+        {forgot && <button type="button" onClick={() => { setForgot(false); clearFeedback(); }} className="w-full mt-4 text-sm text-brand-muted hover:text-brand-ink">Kthehu te hyrja</button>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

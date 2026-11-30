@@ -15,7 +15,9 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
 
   const [settings, setSettings] = useState<StoreSettings | null>(null);
-  const [pickupLocation, setPickupLocation] = useState<PickupLocation | null>(null);
+  const [pickupLocations, setPickupLocations] = useState<PickupLocation[]>([]);
+  const [pickupLoadError, setPickupLoadError] = useState(false);
+  const [pickupRetry, setPickupRetry] = useState(0);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -31,6 +33,7 @@ export default function CheckoutPage() {
   const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'iute'>('cash');
   const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [selectedPickupLocationId, setSelectedPickupLocationId] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
@@ -45,15 +48,21 @@ export default function CheckoutPage() {
   const errorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    setPickupLoadError(false);
     Promise.all([
-      supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('pickup_locations').select('*').eq('active', true).eq('name', 'Shtëpia e Celulareve').maybeSingle(),
+      supabase.from('store_settings').select('id, pickup_enabled, shipping_fee, delivery_time_text, iute_enabled, iute_admin_only, iute_min, iute_max').eq('id', 1).maybeSingle(),
+      supabase.from('pickup_locations').select('*').eq('active', true).order('sort_order', { ascending: true }),
     ]).then(([settingsResult, pickupResult]) => {
+      if (cancelled) return;
       setSettings(settingsResult.data as StoreSettings | null);
-      setPickupLocation(pickupResult.data as PickupLocation | null);
+      setPickupLocations((pickupResult.data as PickupLocation[]) || []);
+      setPickupLoadError(Boolean(pickupResult.error));
+      console.info('checkout pickup_enabled:', settingsResult.data?.pickup_enabled ?? true, 'locations loaded:', pickupResult.data?.length ?? 0);
       setLoading(false);
     });
-  }, []);
+    return () => { cancelled = true; };
+  }, [pickupRetry]);
 
   useEffect(() => {
     if (!user) return;
@@ -124,6 +133,8 @@ export default function CheckoutPage() {
     if (deliveryMethod === 'delivery') {
       if (!addressLine.trim()) errors.addressLine = 'Plotësoni adresën.';
       if (!city.trim()) errors.city = 'Plotësoni qytetin.';
+    } else if (!selectedPickupLocationId) {
+      errors.pickupLocation = 'Zgjidhni dyqanin ku do ta tërhiqni porosinë.';
     }
     if (!termsAccepted) errors.terms = 'Prano kushtet e përdorimit për të vazhduar.';
 
@@ -144,7 +155,7 @@ export default function CheckoutPage() {
     const payload = {
       items: items.map((item) => ({ product_id: item.product.id, options: item.options, qty: item.qty })),
       delivery_method: deliveryMethod,
-      pickup_location_id: deliveryMethod === 'pickup' ? pickupLocation?.id || null : null,
+      pickup_location_id: deliveryMethod === 'pickup' ? selectedPickupLocationId || null : null,
       payment_method: method,
       customer_name: fullName,
       phone: phone.trim(),
@@ -161,7 +172,7 @@ export default function CheckoutPage() {
     if (fnError) throw fnError;
     if (!data || data.error) { setError(data?.error || 'Porosia nuk u krijua. Provoni përsëri.'); return null; }
     return data;
-  }, [items, deliveryMethod, pickupLocation, firstName, lastName, phone, email, addressLine, city, zone, note]);
+  }, [items, deliveryMethod, selectedPickupLocationId, firstName, lastName, phone, email, addressLine, city, zone, note]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -269,6 +280,7 @@ export default function CheckoutPage() {
   const iuteMax = settings?.iute_max || 600000;
   const showIuteOption = settings?.iute_enabled && (!settings.iute_admin_only || isAdmin) && hasIutePublicKey();
   const hasErrors = Object.keys(fieldErrors).length > 0;
+  const pickupEnabled = settings?.pickup_enabled ?? true;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
@@ -303,7 +315,7 @@ export default function CheckoutPage() {
                   <p className="text-xs text-brand-muted mt-0.5">{settings?.delivery_time_text || '24 deri 48 orë'} · {formatPrice(settings?.shipping_fee ?? 300)}</p>
                 </div>
               </button>
-              {settings?.pickup_enabled && pickupLocation && (
+              {pickupEnabled && (
                 <button
                   type="button"
                   onClick={() => setDeliveryMethod('pickup')}
@@ -311,13 +323,39 @@ export default function CheckoutPage() {
                 >
                   <MapPin className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-brand-ink">Tërheqje në dyqan</p>
-                    <p className="text-xs text-brand-muted mt-0.5">Falas</p>
+                    <p className="text-sm font-medium text-brand-ink">Tërhiq në dyqan — FALAS</p>
+                    <p className="text-xs text-brand-muted mt-0.5">Gati për tërheqje brenda 24 deri 48 orë</p>
                     <p className="text-xs text-brand-muted mt-2">Shtëpia e Celulareve, Rruga E Durrësit 31, Tiranë, Albania</p>
                   </div>
                 </button>
               )}
             </div>
+            {deliveryMethod === 'pickup' && pickupEnabled && (
+              <div className="mt-4 space-y-3">
+                <p className="text-xs font-medium text-brand-ink">Zgjidhni dyqanin</p>
+                {pickupLoadError ? (
+                  <div className="rounded-lg border border-brand-border bg-brand-bg p-3 text-sm text-brand-muted">
+                    <p>Lista e dyqaneve nuk u ngarkua. Provo përsëri.</p>
+                    <button type="button" onClick={() => setPickupRetry((value) => value + 1)} className="mt-2 text-brand-red font-medium hover:underline">Provo përsëri</button>
+                  </div>
+                ) : pickupLocations.length > 0 ? (
+                  <div className="space-y-2">
+                    {pickupLocations.map((location) => (
+                      <label key={location.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-brand-border p-3 hover:border-brand-red/40">
+                        <input type="radio" name="pickup-location" value={location.id} checked={selectedPickupLocationId === location.id} onChange={() => setSelectedPickupLocationId(location.id)} className="mt-1" />
+                        <span className="text-sm text-brand-ink">
+                          <span className="block font-medium">{location.name}</span>
+                          <span className="block text-xs text-brand-muted">{location.address}{location.hours ? ` · ${location.hours}` : ''}{location.phone ? ` · ${location.phone}` : ''}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-brand-border bg-brand-bg p-3 text-sm text-brand-muted">Lista e dyqaneve nuk u ngarkua. Provo përsëri.</p>
+                )}
+                {fieldErrors.pickupLocation && <p className="text-xs text-brand-red">{fieldErrors.pickupLocation}</p>}
+              </div>
+            )}
           </section>
 
           {/* Contact + address */}
