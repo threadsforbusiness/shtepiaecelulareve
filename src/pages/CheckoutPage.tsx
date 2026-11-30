@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Truck, MapPin, Banknote, Lock, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Truck, Banknote, Lock, Loader2, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/hooks';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/utils';
 import { loadIute, iuteCheckout, hasIutePublicKey } from '@/lib/iute';
 import AuthModal from '@/components/AuthModal';
-import type { StoreSettings, PickupLocation, Address } from '@/lib/types';
+import type { StoreSettings, Address } from '@/lib/types';
 
 export default function CheckoutPage() {
   const { user, isAdmin, loading: authLoading } = useAuth();
@@ -15,7 +15,6 @@ export default function CheckoutPage() {
   const navigate = useNavigate();
 
   const [settings, setSettings] = useState<StoreSettings | null>(null);
-  const [pickupLocations, setPickupLocations] = useState<PickupLocation[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -28,9 +27,8 @@ export default function CheckoutPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
+  const [deliveryMethod] = useState<'delivery'>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'iute'>('cash');
-  const [pickupLocationId, setPickupLocationId] = useState('');
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -46,12 +44,8 @@ export default function CheckoutPage() {
   const errorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    Promise.all([
-      supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('pickup_locations').select('*').eq('active', true).order('sort_order', { ascending: true }),
-    ]).then(([settingsRes, locationsRes]) => {
-      setSettings(settingsRes.data as StoreSettings | null);
-      setPickupLocations((locationsRes.data as PickupLocation[]) || []);
+    supabase.from('store_settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => {
+      setSettings(data as StoreSettings | null);
       setLoading(false);
     });
   }, []);
@@ -73,7 +67,6 @@ export default function CheckoutPage() {
   }, [user]);
 
   const shippingFee = useMemo(() => {
-    if (deliveryMethod === 'pickup') return 0;
     return settings?.shipping_fee ?? 300;
   }, [deliveryMethod, settings]);
 
@@ -126,7 +119,6 @@ export default function CheckoutPage() {
       if (!addressLine.trim()) errors.addressLine = 'Plotësoni adresën.';
       if (!city.trim()) errors.city = 'Plotësoni qytetin.';
     }
-    if (deliveryMethod === 'pickup' && !pickupLocationId) errors.pickupLocation = 'Zgjidhni pikën e marrjes.';
     if (!termsAccepted) errors.terms = 'Prano kushtet e përdorimit për të vazhduar.';
 
     setFieldErrors(errors);
@@ -146,7 +138,7 @@ export default function CheckoutPage() {
     const payload = {
       items: items.map((item) => ({ product_id: item.product.id, options: item.options, qty: item.qty })),
       delivery_method: deliveryMethod,
-      pickup_location_id: deliveryMethod === 'pickup' ? pickupLocationId : null,
+      pickup_location_id: null,
       payment_method: method,
       customer_name: fullName,
       phone: phone.trim(),
@@ -163,7 +155,7 @@ export default function CheckoutPage() {
     if (fnError) throw fnError;
     if (!data || data.error) { setError(data?.error || 'Porosia nuk u krijua. Provoni përsëri.'); return null; }
     return data;
-  }, [items, deliveryMethod, pickupLocationId, firstName, lastName, phone, email, addressLine, city, zone, note]);
+  }, [items, deliveryMethod, firstName, lastName, phone, email, addressLine, city, zone, note]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -293,45 +285,14 @@ export default function CheckoutPage() {
               <span className="w-6 h-6 rounded-full bg-brand-ink text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
               <h2 className="text-sm font-semibold text-brand-ink">Mënyra e dërgesës</h2>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setDeliveryMethod('delivery')}
-                className={`flex items-start gap-3 p-4 rounded-lg border text-left transition-all ${deliveryMethod === 'delivery' ? 'border-brand-ring ring-2 ring-brand-ring/20 bg-brand-ring/5' : 'border-brand-border hover:border-brand-red/40'}`}
-              >
-                <Truck className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium text-brand-ink">Dërgesë në adresë</p>
-                  <p className="text-xs text-brand-muted mt-0.5">{settings?.delivery_time_text || '24 deri 48 orë'} · {formatPrice(shippingFee)}</p>
-                </div>
-              </button>
-              {settings?.pickup_enabled && (
-                <button
-                  type="button"
-                  onClick={() => setDeliveryMethod('pickup')}
-                  className={`flex items-start gap-3 p-4 rounded-lg border text-left transition-all ${deliveryMethod === 'pickup' ? 'border-brand-ring ring-2 ring-brand-ring/20 bg-brand-ring/5' : 'border-brand-border hover:border-brand-red/40'}`}
-                >
-                  <MapPin className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-brand-ink">Marrje në dyqan</p>
-                    <p className="text-xs text-brand-muted mt-0.5">Falas</p>
-                  </div>
-                </button>
-              )}
-            </div>
-
-            {deliveryMethod === 'pickup' && (
-              <div className="mt-4">
-                <label className="text-xs text-brand-muted block mb-1.5">Zgjidhni pikën e marrjes</label>
-                <select value={pickupLocationId} onChange={(e) => setPickupLocationId(e.target.value)} className="w-full px-3 py-2.5 border border-brand-border rounded-lg text-sm">
-                  <option value="">— Zgjidhni —</option>
-                  {pickupLocations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>{loc.name} — {loc.address}</option>
-                  ))}
-                </select>
-                {fieldErrors.pickupLocation && <p className="text-xs text-brand-red mt-1">{fieldErrors.pickupLocation}</p>}
+            <div className="flex items-start gap-3 p-4 rounded-lg border border-brand-ring ring-2 ring-brand-ring/20 bg-brand-ring/5">
+              <Truck className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-brand-ink">Dërgesë në adresë</p>
+                <p className="text-xs text-brand-muted mt-0.5">{settings?.delivery_time_text || '24 deri 48 orë'} · {formatPrice(shippingFee)}</p>
+                <p className="text-xs text-brand-muted mt-2">Adresa e dyqanit: Shtëpia e Celulareve, Rruga E Durrësit 31, Tiranë, Albania</p>
               </div>
-            )}
+            </div>
           </section>
 
           {/* Contact + address */}
@@ -341,7 +302,7 @@ export default function CheckoutPage() {
               <h2 className="text-sm font-semibold text-brand-ink">Informacion kontakti</h2>
             </div>
 
-            {addresses.length > 0 && deliveryMethod === 'delivery' && (
+            {addresses.length > 0 && (
               <div>
                 <label className="text-xs text-brand-muted block mb-1.5">Përdor adresën e ruajtur</label>
                 <select value={selectedAddressId} onChange={(e) => setSelectedAddressId(e.target.value)} className="w-full px-3 py-2.5 border border-brand-border rounded-lg text-sm">
@@ -400,7 +361,7 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {deliveryMethod === 'delivery' && (
+              {(
                 <>
                   <Field label="Adresa" error={fieldErrors.addressLine} wide>
                     <input autoComplete="address-line1" value={addressLine} onChange={(e) => setAddressLine(e.target.value)} className={inputClass} />
@@ -495,7 +456,7 @@ export default function CheckoutPage() {
             </div>
             <div className="border-t border-brand-border pt-3 space-y-1.5">
               <div className="flex justify-between text-sm text-brand-muted"><span>Nëntotali</span><span className="text-brand-ink">{formatPrice(subtotal)}</span></div>
-              <div className="flex justify-between text-sm text-brand-muted"><span>Dërgesa</span><span className="text-brand-ink">{shippingFee === 0 ? 'Falas' : formatPrice(shippingFee)}</span></div>
+              <div className="flex justify-between text-sm text-brand-muted"><span>Dërgesa</span><span className="text-brand-ink">{formatPrice(shippingFee)}</span></div>
               <div className="flex justify-between text-base font-semibold text-brand-ink pt-2 border-t border-brand-border"><span>Totali</span><span>{formatPrice(total)}</span></div>
             </div>
 

@@ -6,6 +6,7 @@
 - Brands include **Honda** and **Ouxi** (distinct entries).
 - User communicates in **Albanian**; UI labels and routes use Albanian.
 - Built with **Vite + React** and **Supabase** backend (Edge Functions, auth).
+- Store physical location: **Shtëpia e Celulareve, Rruga E Durrësit 31, Tiranë, Albania**.
 
 ## Brand personality & voice
 
@@ -20,6 +21,8 @@
 - Account page shows user's order list with expandable details.
 - Cart syncs local + server for logged-in users.
 - WhatsApp buttons remain untouched/integrated alongside cart flow.
+- Checkout: delivery-only to customer address; no in-store pickup option or dropdown.
+- Store address displayed as informational text in checkout, not as a selectable pickup point.
 
 ## Decisions, constraints & rationale
 
@@ -28,6 +31,7 @@
 - Common `Address` type lives in `src/lib/types.ts` (not local-only).
 - New brands appended without altering existing categories/options.
 - Typecheck and build must pass after changes ("kontrollua me sukses").
+- In-store pickup option removed to prevent orders mistakenly sent to store; customer address fields are the sole delivery destination.
 
 ## Open questions & assumptions
 
